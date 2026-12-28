@@ -186,4 +186,6 @@ client.on(Events.InteractionCreate, async interaction => {
   }
 });
 
+require('./private-panel')(client, OWNER_ID);
+
 client.login(DISCORD_TOKEN);
