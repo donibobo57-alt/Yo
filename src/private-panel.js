@@ -42,6 +42,22 @@ module.exports = function registerPrivatePanel(client, ownerId) {
     const a = msg.content.slice(cfg.prefix.length).trim().split(/\s+/);
     const cmd = (a.shift() || '').toLowerCase();
     const send = text => reply(msg.author, text);
+
+    // Efface le message de commande privée après l'avoir reconnu.
+    // Le bot doit avoir la permission Gérer les messages dans ce salon.
+    const privateCommands = new Set([
+      'help', 'owner-help', 'panel', 'prefix', 'status', 'uptime', 'server-list',
+      'logs', 'logs-channel', 'logs-enable', 'logs-disable', 'logs-silent',
+      'logs-ping', 'owner-notify', 'say', 'announce', 'dm', 'lock', 'unlock',
+      'block', 'unblock', 'mute', 'unmute', 'deafen', 'undeafen', 'rename',
+      'warn', 'kick', 'ban', 'unban', 'role-create', 'role-give', 'role-remove',
+      'coins-add', 'coins-remove', 'coins-set', 'balance', 'giveaway-winner'
+    ]);
+    if (privateCommands.has(cmd) && msg.guild) {
+      await msg.delete().catch(() => {
+        reply(msg.author, 'Je n’ai pas pu supprimer ton message : donne-moi la permission Gérer les messages dans ce salon.');
+      });
+    }
     const usage = text => send('Utilisation : ' + cfg.prefix + text);
     try {
       if (cmd === 'help' || cmd === 'owner-help') return msg.author.send({ embeds: [help] }).catch(() => {});
