@@ -8,7 +8,7 @@ const {
 
 const { DISCORD_TOKEN, OWNER_ID } = process.env;
 if (!DISCORD_TOKEN || !OWNER_ID) {
-  console.error('Configure DISCORD_TOKEN et OWNER_ID dans .env (ne partage jamais le token).');
+  console.error('Variables manquantes : ajoute DISCORD_TOKEN et OWNER_ID dans les variables d’environnement du panel d’hébergement. Ne publie jamais ton token.');
   process.exit(1);
 }
 
