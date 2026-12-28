@@ -139,6 +139,7 @@ client.on(Events.InteractionCreate, async interaction => {
     if (commandName === 'ping') {
       return interaction.reply({ content: `Pong ! Latence API : ${Math.round(client.ws.ping)} ms.`, ephemeral: true });
     }
+    if (!['ban', 'kick', 'timeout'].includes(commandName)) return;
 
     if (!interaction.inGuild()) {
       return interaction.reply({ content: 'Cette commande doit être utilisée dans un serveur.', ephemeral: true });
