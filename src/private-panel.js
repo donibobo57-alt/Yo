@@ -85,4 +85,42 @@ module.exports = function registerPrivatePanel(client, ownerId) {
     if (interaction.customId === 'owner:status') return interaction.reply({ content: 'Bot en ligne : ' + client.user.tag, ephemeral: true });
     if (interaction.customId === 'owner:logs') return interaction.reply({ content: logs().slice(-8).map(x => x.at + ' • ' + x.action + ' • ' + x.details).join('\n').slice(0, 1900) || 'Aucun journal.', ephemeral: true });
   });
+  client.on(Events.InteractionCreate, async interaction => {
+    if (!interaction.isChatInputCommand()) return;
+    const name = interaction.commandName;
+    try {
+      if (['help-admin', 'help-mod'].includes(name)) {
+        const lines = name === 'help-mod'
+          ? ['/ban • bannir un membre', '/kick • expulser un membre', '/timeout • timeout', '/lock et /unlock • salons', '/mute et /unmute • vocal']
+          : ['/ban • bannir un membre', '/kick • expulser un membre', '/timeout • timeout', '/lock et /unlock • salons', '/mute et /unmute • vocal', '/rename • pseudonyme'];
+        return interaction.reply({ embeds: [new EmbedBuilder().setColor(0x5865F2).setTitle(name === 'help-mod' ? 'Aide modération' : 'Aide administration').setDescription(lines.join('\\n'))], ephemeral: true });
+      }
+      if (!interaction.inGuild()) return;
+      const guild = interaction.guild, me = guild.members.me;
+      if (name === 'lock' || name === 'unlock') {
+        if (!me.permissions.has(PermissionFlagsBits.ManageChannels)) return interaction.reply({ content: 'Permission Gérer les salons manquante.', ephemeral: true });
+        await interaction.channel.permissionOverwrites.edit(guild.roles.everyone, { SendMessages: name === 'lock' ? false : null });
+        await record(guild, name, interaction.channel.name);
+        return interaction.reply({ content: 'Salon mis à jour.', ephemeral: true });
+      }
+      if (name === 'mute' || name === 'unmute') {
+        const member = await guild.members.fetch(interaction.options.getUser('membre').id);
+        if (!member.voice.channel || !me.permissions.has(PermissionFlagsBits.MuteMembers)) return interaction.reply({ content: 'Membre non connecté ou permission manquante.', ephemeral: true });
+        await member.voice.setMute(name === 'mute');
+        await record(guild, name, member.user.tag);
+        return interaction.reply({ content: 'Action vocale effectuée.', ephemeral: true });
+      }
+      if (name === 'rename') {
+        const member = await guild.members.fetch(interaction.options.getUser('membre').id);
+        if (!me.permissions.has(PermissionFlagsBits.ManageNicknames)) return interaction.reply({ content: 'Permission manquante.', ephemeral: true });
+        await member.setNickname(interaction.options.getString('nom'));
+        await record(guild, name, member.user.tag);
+        return interaction.reply({ content: 'Pseudonyme modifié.', ephemeral: true });
+      }
+    } catch (e) {
+      console.error(e);
+      if (!interaction.replied) await interaction.reply({ content: 'Erreur : vérifie les permissions du bot et la hiérarchie des rôles.', ephemeral: true }).catch(() => {});
+    }
+  });
+
 };
