@@ -131,7 +131,7 @@ client.on(Events.InteractionCreate, async interaction => {
     if (commandName === 'help') {
       return interaction.reply({
         ephemeral: true,
-        embeds: [new EmbedBuilder().setColor(0x5865F2).setTitle('Commandes NOVA')
+        embeds: [new EmbedBuilder().setColor(0x5865F2).setTitle('Commandes publiques')
           .setDescription('`/ping` • Latence\n`/ban` • Bannir un membre\n`/kick` • Expulser un membre\n`/timeout` • Timeout temporaire')]
       });
     }
