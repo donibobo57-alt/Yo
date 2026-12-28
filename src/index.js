@@ -40,9 +40,14 @@ const privateHelp = new EmbedBuilder()
   )
   .setFooter({ text: 'Les commandes privées ne sont pas des commandes slash.' });
 
-async function sendOwner(message) {
-  try { await message.author.send(message); }
-  catch (error) { console.error('Impossible d’envoyer un DM au propriétaire :', error.message); }
+async function sendOwner(author, payload) {
+  try {
+    if (typeof payload === 'string') await author.send({ content: payload });
+    else if (payload instanceof EmbedBuilder) await author.send({ embeds: [payload] });
+    else await author.send(payload);
+  } catch (error) {
+    console.error('Impossible d’envoyer un DM au propriétaire :', error.message);
+  }
 }
 
 client.once(Events.ClientReady, readyClient => {
@@ -59,8 +64,8 @@ client.on(Events.MessageCreate, async message => {
   const [name, ...args] = body.split(/\s+/);
   const command = name.toLowerCase();
 
-  // Les réponses de contrôle sont envoyées en DM, même si la commande est saisie dans un salon.
-  if (command === 'help') return sendOwner(privateHelp);
+  // Toutes les réponses de contrôle partent en DM, même si la commande est saisie dans un salon.
+  if (command === 'help') return sendOwner(message.author, privateHelp);
 
   if (command === 'panel') {
     const embed = new EmbedBuilder()
@@ -75,36 +80,34 @@ client.on(Events.MessageCreate, async message => {
       new ButtonBuilder().setCustomId('owner:status').setLabel('État du bot').setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId('owner:prefix').setLabel('Préfixe actuel').setStyle(ButtonStyle.Secondary)
     );
-    try { await message.author.send({ embeds: [embed], components: [row] }); }
-    catch (error) { console.error('DM impossible :', error.message); }
-    return;
+    return sendOwner(message.author, { embeds: [embed], components: [row] });
   }
 
   if (command === 'prefix') {
     const next = args[0];
     if (!next || next.length > 3 || /\s/.test(next)) {
-      return sendOwner('Utilisation : `' + config.prefix + 'prefix !` (1 à 3 caractères, sans espace).');
+      return sendOwner(message.author, 'Utilisation : `' + config.prefix + 'prefix !` (1 à 3 caractères, sans espace).');
     }
     config.prefix = next;
     saveConfig(config);
-    return sendOwner('Préfixe privé mis à jour : `' + config.prefix + '`');
+    return sendOwner(message.author, 'Préfixe privé mis à jour : `' + config.prefix + '`');
   }
 
   if (command === 'status') {
     const text = args.join(' ').slice(0, 100);
-    if (!text) return sendOwner('Utilisation : `' + config.prefix + 'status Mon statut`');
+    if (!text) return sendOwner(message.author, 'Utilisation : `' + config.prefix + 'status Mon statut`');
     client.user.setPresence({ activities: [{ name: text, type: 3 }], status: 'online' });
-    return sendOwner('Statut du bot mis à jour.');
+    return sendOwner(message.author, 'Statut du bot mis à jour.');
   }
 
   if (command === 'say') {
     const channelId = args.shift();
     const text = args.join(' ');
-    if (!channelId || !text) return sendOwner('Utilisation : `' + config.prefix + 'say ID_SALON Ton message`');
+    if (!channelId || !text) return sendOwner(message.author, 'Utilisation : `' + config.prefix + 'say ID_SALON Ton message`');
     const channel = await client.channels.fetch(channelId).catch(() => null);
-    if (!channel || !channel.isTextBased() || !channel.send) return sendOwner('Salon introuvable ou non accessible.');
+    if (!channel || !channel.isTextBased() || !channel.send) return sendOwner(message.author, 'Salon introuvable ou non accessible.');
     await channel.send({ content: text.slice(0, 1900), allowedMentions: { parse: [] } });
-    return sendOwner('Message envoyé dans le salon demandé. Il est visible par les personnes qui peuvent lire ce salon.');
+    return sendOwner(message.author, 'Message envoyé. Il est visible par les personnes autorisées à lire ce salon.');
   }
 });
 
@@ -112,13 +115,13 @@ client.on(Events.InteractionCreate, async interaction => {
   try {
     if (interaction.isButton()) {
       if (interaction.user.id !== OWNER_ID || !interaction.customId.startsWith('owner:')) {
-        return interaction.reply({ content: 'Action non autorisée.', ephemeral: true });
+        return interaction.reply({ content: 'Action non autorisée.', ...(interaction.inGuild() ? { ephemeral: true } : {}) });
       }
       if (interaction.customId === 'owner:status') {
-        return interaction.reply({ content: `Bot en ligne : ${client.user.tag}`, ephemeral: true });
+        return interaction.reply({ content: `Bot en ligne : ${client.user.tag}`, ...(interaction.inGuild() ? { ephemeral: true } : {}) });
       }
       if (interaction.customId === 'owner:prefix') {
-        return interaction.reply({ content: `Préfixe privé actuel : ${config.prefix}`, ephemeral: true });
+        return interaction.reply({ content: `Préfixe privé actuel : ${config.prefix}`, ...(interaction.inGuild() ? { ephemeral: true } : {}) });
       }
     }
 
@@ -147,18 +150,19 @@ client.on(Events.InteractionCreate, async interaction => {
       return interaction.reply({ content: 'Ce membre ne peut pas être modéré par le bot (hiérarchie des rôles ou permissions).', ephemeral: true });
     }
 
+    const botMember = interaction.guild.members.me;
     if (commandName === 'ban') {
       if (!interaction.memberPermissions?.has(PermissionFlagsBits.BanMembers) ||
-          !interaction.guild.members.me.permissions.has(PermissionFlagsBits.BanMembers)) {
+          !botMember?.permissions.has(PermissionFlagsBits.BanMembers)) {
         return interaction.reply({ content: 'Permissions insuffisantes.', ephemeral: true });
       }
       await target.ban({ reason: `${reason} • Par ${interaction.user.tag}` });
-      return interaction.reply({ content: `\${target.user.tag} a été banni. Raison : ${reason}`, ephemeral: true });
+      return interaction.reply({ content: `${target.user.tag} a été banni. Raison : ${reason}`, ephemeral: true });
     }
 
     if (commandName === 'kick') {
       if (!interaction.memberPermissions?.has(PermissionFlagsBits.KickMembers) ||
-          !interaction.guild.members.me.permissions.has(PermissionFlagsBits.KickMembers)) {
+          !botMember?.permissions.has(PermissionFlagsBits.KickMembers)) {
         return interaction.reply({ content: 'Permissions insuffisantes.', ephemeral: true });
       }
       await target.kick(`${reason} • Par ${interaction.user.tag}`);
@@ -167,7 +171,7 @@ client.on(Events.InteractionCreate, async interaction => {
 
     if (commandName === 'timeout') {
       if (!interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers) ||
-          !interaction.guild.members.me.permissions.has(PermissionFlagsBits.ModerateMembers)) {
+          !botMember?.permissions.has(PermissionFlagsBits.ModerateMembers)) {
         return interaction.reply({ content: 'Permissions insuffisantes.', ephemeral: true });
       }
       const minutes = interaction.options.getInteger('minutes', true);
